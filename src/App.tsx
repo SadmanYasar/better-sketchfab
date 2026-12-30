@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Box, Sparkles, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '#/components/ui/button';
 import { Skeleton } from '#/components/ui/skeleton';
 import { FilterBar } from './components/filter-bar';
@@ -11,6 +11,7 @@ import { ModelTableView } from './components/model-table-view';
 import { Navbar } from './components/navbar';
 import { Pagination } from './components/pagination';
 import { TokenModal } from './components/token-modal';
+import { buildSketchfabSearchParams } from './lib/search-params';
 import { searchSketchfabModels } from './lib/sketchfabServerFns';
 import type { HomeSearch, SketchfabModel } from './types';
 import { fromHomeSearch, normalizeSearch, toHomeSearch } from './types';
@@ -34,25 +35,18 @@ export default function App() {
   const search = normalizeSearch(useSearch({ from: '/', structuralSharing: false }));
   const navigate = useNavigate({ from: '/' });
 
-  const [token, setToken] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
-    try {
-      return localStorage.getItem('sketchfab_token') || '';
-    } catch {
-      return '';
-    }
-  });
-
+  const [token, setToken] = useState('');
   const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
-  const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+  useEffect(() => {
     try {
-      return localStorage.getItem('sketchfab_banner_dismissed') === 'true';
+      setToken(localStorage.getItem('sketchfab_token') || '');
+      setBannerDismissed(localStorage.getItem('sketchfab_banner_dismissed') === 'true');
     } catch {
-      return false;
+      // Ignore storage access failures in private browsing or blocked contexts.
     }
-  });
+  }, []);
 
   const handleDismissBanner = () => {
     setBannerDismissed(true);
@@ -65,29 +59,9 @@ export default function App() {
 
   const filters = useMemo(() => fromHomeSearch(search), [search]);
 
-  const apiParams = useMemo(() => {
-    const p: Record<string, string> = {
-      count: String(PAGE_SIZE),
-      sort_by: filters.sortBy,
-    };
-    if (filters.query) p.q = filters.query;
-    if (filters.category) p.categories = filters.category;
-    if (filters.pbrOnly) p.pbr_type = 'pbr';
-    if (filters.animatedOnly) p.animated = '1';
-    if (filters.riggedOnly) p.rigged = '1';
-    if (filters.staffpickedOnly) p.staffpicked = '1';
-    if (filters.soundOnly) p.sound = '1';
-    if (filters.restrictedSearch) p.restricted = '1';
-    if (filters.license) p.licenses = filters.license;
-    if (filters.maxFaces !== undefined) p.max_face_count = String(filters.maxFaces);
-    if (filters.minFaces !== undefined) p.min_face_count = String(filters.minFaces);
-    if (filters.date) p.date = filters.date;
-    if (filters.modelType) p.is_ai = filters.modelType === 'ai' ? 'true' : 'false';
-    p.downloadable = filters.downloadableOnly ? '1' : '1';
-    return p;
-  }, [filters]);
+  const apiParams = useMemo(() => buildSketchfabSearchParams(filters, PAGE_SIZE), [filters]);
 
-  const { data, isLoading, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage } =
+  const { data, isLoading, isError, isFetchingNextPage, hasNextPage, fetchNextPage } =
     useInfiniteQuery({
       queryKey: [
         'search',
@@ -140,22 +114,10 @@ export default function App() {
 
   const handleResetFilters = () => {
     navigate({
-      search: (prev) => ({
-        ...prev,
-        q: '',
-        category: '',
-        sort: 'relevance',
-        staffpicked: false,
-        pbr: false,
-        animated: false,
-        rigged: false,
-        sound: false,
-        restricted: false,
-        license: '',
-        minFaces: undefined as unknown as undefined,
-        maxFaces: undefined as unknown as undefined,
-        ...(search.view !== 'grid' ? { view: search.view } : {}),
-      }),
+      search: (prev) =>
+        ({
+          ...(prev.view === 'table' ? { view: 'table' as const } : {}),
+        }) as HomeSearch,
     });
   };
 
@@ -252,6 +214,15 @@ export default function App() {
           </div>
         )}
 
+        {isError && !isInitialLoading && models.length === 0 && (
+          <div className="bg-card border border-border rounded-2xl p-12 text-center space-y-3 max-w-md mx-auto my-8">
+            <h3 className="font-bold text-foreground text-sm">Could not load 3D models</h3>
+            <p className="text-xs text-muted-foreground">
+              The Sketchfab search request failed. Check your connection and try again.
+            </p>
+          </div>
+        )}
+
         {isInitialLoading && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, idx) => (
@@ -291,7 +262,7 @@ export default function App() {
           </div>
         )}
 
-        {!isInitialLoading && models.length === 0 && (
+        {!isInitialLoading && !isError && models.length === 0 && (
           <div className="bg-card border border-border rounded-2xl p-12 text-center space-y-3 max-w-md mx-auto my-8">
             <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto text-muted-foreground">
               <Box className="w-6 h-6" />

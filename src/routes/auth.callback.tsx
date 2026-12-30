@@ -1,4 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { escapeHtml, jsonForScript } from '#/lib/html';
+
+function htmlResponse(body: string, status = 200, extraHeaders?: Record<string, string>) {
+  return new Response(body, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...extraHeaders },
+  });
+}
 
 export const Route = createFileRoute('/auth/callback')({
   server: {
@@ -8,20 +16,18 @@ export const Route = createFileRoute('/auth/callback')({
         const code = url.searchParams.get('code');
         const error = url.searchParams.get('error');
         const errorDescription = url.searchParams.get('error_description');
+        const targetOrigin = url.origin;
 
         if (error) {
-          return new Response(
-            `<!DOCTYPE html>
+          return htmlResponse(`<!DOCTYPE html>
 <html>
   <head><title>Sketchfab Auth Error</title></head>
   <body style="background:#0A0A0B;color:#fff;font-family:sans-serif;padding:2rem;text-align:center;">
     <h3 style="color:#f87171;">Authorization Refused or Failed</h3>
-    <p style="color:#a1a1aa;font-size:14px;">${errorDescription || error}</p>
+    <p style="color:#a1a1aa;font-size:14px;">${escapeHtml(errorDescription || error)}</p>
     <script>setTimeout(() => window.close(), 3000);</script>
   </body>
-</html>`,
-            { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-          );
+</html>`);
         }
 
         if (!code) {
@@ -33,8 +39,7 @@ export const Route = createFileRoute('/auth/callback')({
         const clientSecret = process.env.SKETCHFAB_CLIENT_SECRET;
 
         if (!clientId || !clientSecret) {
-          return new Response(
-            `<!DOCTYPE html>
+          return htmlResponse(`<!DOCTYPE html>
 <html>
   <head><title>Sketchfab Auth</title></head>
   <body style="background:#0A0A0B;color:#fff;font-family:sans-serif;padding:2rem;text-align:center;">
@@ -44,15 +49,13 @@ export const Route = createFileRoute('/auth/callback')({
       if (window.opener) {
         window.opener.postMessage({
           type: 'OAUTH_CODE_RECEIVED',
-          code: '${code}',
-          redirectUri: '${redirectUri}'
-        }, '*');
+          code: ${jsonForScript(code)},
+          redirectUri: ${jsonForScript(redirectUri)}
+        }, ${jsonForScript(targetOrigin)});
       }
     </script>
   </body>
-</html>`,
-            { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-          );
+</html>`);
         }
 
         try {
@@ -72,18 +75,15 @@ export const Route = createFileRoute('/auth/callback')({
 
           if (!tokenRes.ok) {
             const errText = await tokenRes.text();
-            return new Response(
-              `<!DOCTYPE html>
+            return htmlResponse(`<!DOCTYPE html>
 <html>
   <head><title>Token Exchange Failed</title></head>
   <body style="background:#0A0A0B;color:#fff;font-family:sans-serif;padding:2rem;text-align:center;">
     <h3 style="color:#f87171;">Token Exchange Failed</h3>
-    <p style="color:#a1a1aa;font-size:13px;font-family:monospace;">${errText}</p>
+    <p style="color:#a1a1aa;font-size:13px;font-family:monospace;">${escapeHtml(errText)}</p>
     <script>setTimeout(() => window.close(), 4000);</script>
   </body>
-</html>`,
-              { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-            );
+</html>`);
           }
 
           const tokenData = await tokenRes.json();
@@ -99,7 +99,7 @@ export const Route = createFileRoute('/auth/callback')({
             }
           }
 
-          return new Response(
+          return htmlResponse(
             `<!DOCTYPE html>
 <html>
   <head><title>Authentication Successful</title></head>
@@ -110,10 +110,10 @@ export const Route = createFileRoute('/auth/callback')({
       if (window.opener) {
         window.opener.postMessage({
           type: 'OAUTH_AUTH_SUCCESS',
-          token: '${accessToken}',
-          user: ${JSON.stringify(user || {})},
+          token: ${jsonForScript(accessToken)},
+          user: ${jsonForScript(user || {})},
           authType: 'Bearer'
-        }, '*');
+        }, ${jsonForScript(targetOrigin)});
         window.close();
       } else {
         window.location.href = '/';
@@ -121,26 +121,21 @@ export const Route = createFileRoute('/auth/callback')({
     </script>
   </body>
 </html>`,
+            200,
             {
-              headers: {
-                'Content-Type': 'text/html; charset=utf-8',
-                'Set-Cookie': `sketchfab_token=${accessToken}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${30 * 24 * 60 * 60}`,
-              },
+              'Set-Cookie': `sketchfab_token=${accessToken}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${30 * 24 * 60 * 60}`,
             },
           );
         } catch (err: any) {
-          return new Response(
-            `<!DOCTYPE html>
+          return htmlResponse(`<!DOCTYPE html>
 <html>
   <head><title>Auth Exception</title></head>
   <body style="background:#0A0A0B;color:#fff;font-family:sans-serif;padding:2rem;text-align:center;">
     <h3 style="color:#f87171;">Authentication Exception</h3>
-    <p style="color:#a1a1aa;font-size:14px;">${err.message}</p>
+    <p style="color:#a1a1aa;font-size:14px;">${escapeHtml(err.message || 'Unknown error')}</p>
     <script>setTimeout(() => window.close(), 4000);</script>
   </body>
-</html>`,
-            { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
-          );
+</html>`);
         }
       },
     },

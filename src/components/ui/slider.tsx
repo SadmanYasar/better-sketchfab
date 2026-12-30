@@ -23,7 +23,13 @@ export const Slider: React.FC<DualRangeSliderProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeThumbRef = useRef<'min' | 'max' | null>(null);
+  const dragValueRef = useRef<[number, number] | null>(null);
   const [dragValue, setDragValue] = useState<[number, number] | null>(null);
+
+  const updateDragValue = (next: [number, number] | null) => {
+    dragValueRef.current = next;
+    setDragValue(next);
+  };
 
   const displayValue = dragValue ?? value;
   const minVal = displayValue[0] ?? min;
@@ -63,12 +69,12 @@ export const Slider: React.FC<DualRangeSliderProps> = ({
       const newMin = Math.min(clickValue, maxVal - step);
       const next: [number, number] = [newMin, maxVal];
       onValueChange?.(next);
-      setDragValue(next);
+      updateDragValue(next);
     } else {
       const newMax = Math.max(clickValue, minVal + step);
       const next: [number, number] = [minVal, newMax];
       onValueChange?.(next);
-      setDragValue(next);
+      updateDragValue(next);
     }
   };
 
@@ -78,24 +84,26 @@ export const Slider: React.FC<DualRangeSliderProps> = ({
     e.preventDefault();
 
     const currentValue = getValueFromX(e.clientX);
+    const [currentMin, currentMax] = dragValueRef.current ?? [minVal, maxVal];
 
     if (activeThumbRef.current === 'min') {
-      const newMin = Math.min(currentValue, maxVal - step);
-      const next: [number, number] = [newMin, maxVal];
+      const newMin = Math.min(currentValue, currentMax - step);
+      const next: [number, number] = [newMin, currentMax];
       onValueChange?.(next);
-      setDragValue(next);
+      updateDragValue(next);
     } else if (activeThumbRef.current === 'max') {
-      const newMax = Math.max(currentValue, minVal + step);
-      const next: [number, number] = [minVal, newMax];
+      const newMax = Math.max(currentValue, currentMin + step);
+      const next: [number, number] = [currentMin, newMax];
       onValueChange?.(next);
-      setDragValue(next);
+      updateDragValue(next);
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     activeThumbRef.current = null;
-    setDragValue(null);
-    onValueCommit?.([minVal, maxVal]);
+    const committed = dragValueRef.current ?? [minVal, maxVal];
+    updateDragValue(null);
+    onValueCommit?.(committed);
     if (containerRef.current?.hasPointerCapture(e.pointerId)) {
       containerRef.current.releasePointerCapture(e.pointerId);
     }

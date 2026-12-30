@@ -9,10 +9,16 @@ export const Route = createFileRoute('/api/sketchfab/metadata/$uid')({
         const url = new URL(request.url);
         const authHeader = request.headers.get('authorization') || '';
         const tokenQuery = url.searchParams.get('sketchfab_token') || '';
-        const token = (authHeader ? authHeader.replace('Bearer ', '') : '') || tokenQuery;
+        const token =
+          (authHeader ? authHeader.replace(/^(Bearer|Token)\s+/i, '') : '') || tokenQuery;
 
         const res = await fetchModelMetadata({ data: { uid, sketchfabToken: token } });
+        const status =
+          res && typeof res === 'object' && 'status' in res && typeof res.status === 'number'
+            ? res.status
+            : 200;
         return new Response(JSON.stringify(res), {
+          status,
           headers: { 'Content-Type': 'application/json' },
         });
       },

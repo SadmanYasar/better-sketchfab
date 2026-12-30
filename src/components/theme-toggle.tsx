@@ -35,13 +35,21 @@ export function ThemeProvider({
   defaultTheme?: Theme;
   storageKey?: string;
 }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window !== 'undefined') {
+  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+
+  useEffect(() => {
+    try {
       const stored = localStorage.getItem(storageKey);
-      if (stored === 'light' || stored === 'dark') return stored;
+      if (stored === 'light' || stored === 'dark') {
+        setThemeState(stored);
+        applyTheme(stored);
+        return;
+      }
+    } catch {
+      // Ignore storage access failures.
     }
-    return defaultTheme;
-  });
+    applyTheme(defaultTheme);
+  }, [defaultTheme, storageKey]);
 
   useEffect(() => {
     applyTheme(theme);

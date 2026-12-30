@@ -9,6 +9,7 @@
     "ignoreUnknown": true,
     "includes": [
       "src/**",
+      "!src/routeTree.gen.ts",
       "biome.json",
       "package.json",
       "vite.config.ts",
