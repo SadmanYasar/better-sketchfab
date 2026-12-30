@@ -1,15 +1,36 @@
 import { createFileRoute } from '@tanstack/react-router';
 import App from '../App';
+import { buildSketchfabSearchParams } from '../lib/search-params';
 import { searchSketchfabModels } from '../lib/sketchfabServerFns';
 import type { HomeSearch } from '../types';
-import { fromHomeSearch } from '../types';
+import { fromHomeSearch, normalizeSearch } from '../types';
+
+function asSearchString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function parseOptionalNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>): HomeSearch => {
     const result: Record<string, unknown> = {};
-    if (search.q) result.q = search.q;
-    if (search.category) result.category = search.category;
-    if (search.sort && search.sort !== 'relevance') result.sort = search.sort;
+    const q = asSearchString(search.q);
+    const category = asSearchString(search.category);
+    const sort = asSearchString(search.sort);
+    const license = asSearchString(search.license);
+    const date = asSearchString(search.date);
+    const type = asSearchString(search.type);
+    const view = asSearchString(search.view);
+    const minFaces = parseOptionalNumber(search.minFaces);
+    const maxFaces = parseOptionalNumber(search.maxFaces);
+
+    if (q) result.q = q;
+    if (category) result.category = category;
+    if (sort && sort !== 'relevance') result.sort = sort;
     if (search.downloadable === 'false' || search.downloadable === false)
       result.downloadable = false;
     if (search.staffpicked === 'true' || search.staffpicked === true) result.staffpicked = true;
@@ -18,37 +39,18 @@ export const Route = createFileRoute('/')({
     if (search.rigged === 'true' || search.rigged === true) result.rigged = true;
     if (search.sound === 'true' || search.sound === true) result.sound = true;
     if (search.restricted === 'true' || search.restricted === true) result.restricted = true;
-    if (search.license) result.license = search.license;
-    if (search.minFaces) result.minFaces = Number(search.minFaces);
-    if (search.maxFaces) result.maxFaces = Number(search.maxFaces);
-    if (search.date) result.date = search.date;
-    if (search.type) result.type = search.type;
-    if (search.view && search.view !== 'grid') result.view = search.view;
+    if (license) result.license = license;
+    if (minFaces !== undefined) result.minFaces = minFaces;
+    if (maxFaces !== undefined) result.maxFaces = maxFaces;
+    if (date) result.date = date;
+    if (type) result.type = type;
+    if (view && view !== 'grid') result.view = view;
     return result as unknown as HomeSearch;
   },
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }: { deps: HomeSearch }) => {
-    const filters = fromHomeSearch(deps);
-    const p: Record<string, string> = {
-      count: '24',
-      sort_by: filters.sortBy,
-    };
-    if (filters.query) p.q = filters.query;
-    if (filters.category) p.categories = filters.category;
-    if (filters.pbrOnly) p.pbr_type = 'pbr';
-    if (filters.animatedOnly) p.animated = '1';
-    if (filters.riggedOnly) p.rigged = '1';
-    if (filters.staffpickedOnly) p.staffpicked = '1';
-    if (filters.soundOnly) p.sound = '1';
-    if (filters.restrictedSearch) p.restricted = '1';
-    if (filters.license) p.licenses = filters.license;
-    if (filters.maxFaces !== undefined) p.max_face_count = String(filters.maxFaces);
-    if (filters.minFaces !== undefined) p.min_face_count = String(filters.minFaces);
-    if (filters.date) p.date = filters.date;
-    if (filters.modelType) p.is_ai = filters.modelType === 'ai' ? 'true' : 'false';
-    p.downloadable = filters.downloadableOnly ? '1' : '1';
-
-    return searchSketchfabModels({ data: p });
+    const filters = fromHomeSearch(normalizeSearch(deps as unknown as Record<string, unknown>));
+    return searchSketchfabModels({ data: buildSketchfabSearchParams(filters) });
   },
   component: App,
 });

@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { unzip } from 'unzipit';
 import { FEATURED_MODELS, MOCK_ADVANCED_METADATA } from '../data/mockModels';
 import type { AdvancedModelMetadata } from '../types';
+import { isEnabledFlag } from './search-params';
 
 async function fetchWithSketchfabAuth(url: string, rawToken: string, options: any = {}) {
   const cleaned = rawToken.replace(/^(Bearer|Token)\s+/i, '').trim();
@@ -180,17 +181,16 @@ export const searchSketchfabModels = createServerFn({ method: 'GET' })
 
       if (sfResponse.ok) {
         const resData = await sfResponse.json();
-        if (resData.results && resData.results.length > 0) {
-          return {
-            results: resData.results,
-            cursors: resData.cursors,
-            total: resData.total || resData.results.length,
-            source: 'sketchfab_api',
-          };
-        }
+        const results = Array.isArray(resData.results) ? resData.results : [];
+        return {
+          results,
+          cursors: resData.cursors || { next: null, previous: null },
+          total: resData.total ?? results.length,
+          source: 'sketchfab_api',
+        };
       }
 
-      // Fallback search in featured models
+      // Fallback search in featured models only when the live API request fails.
       const queryStr = String(q).toLowerCase();
       const filtered = FEATURED_MODELS.filter((m) => {
         const matchesQuery =
@@ -203,9 +203,8 @@ export const searchSketchfabModels = createServerFn({ method: 'GET' })
           !categories || m.categories.some((c) => c.slug === categories || c.uid === categories);
 
         const matchesPbr = !pbr_type || (pbr_type === 'pbr' ? m.isPbr : !m.isPbr);
-        const matchesAnimated =
-          !animated || (animated === 'true' ? (m.animationCount || 0) > 0 : true);
-        const matchesDownloadable = downloadable === 'true' ? m.isDownloadable : true;
+        const matchesAnimated = !isEnabledFlag(animated) || (m.animationCount || 0) > 0;
+        const matchesDownloadable = !isEnabledFlag(downloadable) || m.isDownloadable;
 
         return (
           matchesQuery && matchesCategory && matchesPbr && matchesAnimated && matchesDownloadable
@@ -305,7 +304,8 @@ export const fetchModelMetadata = createServerFn({ method: 'GET' })
 
               const { entries } = await unzip(zipUrl);
               const sceneEntry =
-                entries['scene.gltf'] || entries['scene.bin'] || Object.values(entries)[0];
+                entries['scene.gltf'] ||
+                Object.values(entries).find((entry) => entry.name?.toLowerCase().endsWith('.gltf'));
 
               if (sceneEntry) {
                 const gltfText = await sceneEntry.text();

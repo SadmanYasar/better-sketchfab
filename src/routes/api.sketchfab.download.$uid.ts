@@ -14,7 +14,12 @@ export const Route = createFileRoute('/api/sketchfab/download/$uid')({
           '';
 
         const res = await fetchSketchfabDownloadUrl({ data: { uid, token } });
+        const status =
+          res && typeof res === 'object' && 'status' in res && typeof res.status === 'number'
+            ? res.status
+            : 200;
         return new Response(JSON.stringify(res), {
+          status,
           headers: { 'Content-Type': 'application/json' },
         });
       },

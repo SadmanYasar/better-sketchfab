@@ -1,11 +1,12 @@
-import { TanStackDevtools } from '@tanstack/react-devtools';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router';
-import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
+import { useState } from 'react';
 import { ThemeProvider } from '#/components/theme-toggle';
 import { TooltipProvider } from '#/components/ui/tooltip';
-import { queryClient } from '#/lib/query-client';
+import { createQueryClient } from '#/lib/query-client';
 import appCss from '../index.css?url';
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('theme');var d=t!=='light';var r=document.documentElement;if(d){r.classList.add('dark')}else{r.classList.remove('dark')}r.style.colorScheme=d?'dark':'light'}catch(e){document.documentElement.classList.add('dark')}})();`;
 
 export const Route = createRootRoute({
   head: () => ({
@@ -42,10 +43,13 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const [queryClient] = useState(() => createQueryClient());
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-background text-foreground min-h-screen font-sans antialiased selection:bg-primary selection:text-primary-foreground">
         <QueryClientProvider client={queryClient}>

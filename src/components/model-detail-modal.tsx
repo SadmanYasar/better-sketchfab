@@ -53,6 +53,10 @@ export const ModelDetailModal: React.FC<ModelDetailModalProps> = ({
       return;
     }
 
+    const controller = new AbortController();
+    setMetadata(null);
+    setDownloadError('');
+
     const fetchDeepMetadata = async () => {
       setLoadingMetadata(true);
       try {
@@ -61,19 +65,28 @@ export const ModelDetailModal: React.FC<ModelDetailModalProps> = ({
           headers.Authorization = `Bearer ${token}`;
         }
 
-        const res = await fetch(`/api/sketchfab/metadata/${model.uid}`, { headers });
-        if (res.ok) {
-          const data = await res.json();
+        const res = await fetch(`/api/sketchfab/metadata/${model.uid}`, {
+          headers,
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        if (data && typeof data === 'object' && 'advanced' in data) {
           setMetadata(data);
         }
       } catch (err) {
+        if (controller.signal.aborted) return;
         console.warn('Failed to fetch model metadata:', err);
       } finally {
-        setLoadingMetadata(false);
+        if (!controller.signal.aborted) {
+          setLoadingMetadata(false);
+        }
       }
     };
 
     fetchDeepMetadata();
+    return () => controller.abort();
   }, [model, token]);
 
   if (!model) return null;

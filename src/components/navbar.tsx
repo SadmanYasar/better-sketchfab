@@ -5,6 +5,7 @@ import { ThemeToggle } from '#/components/theme-toggle';
 import { Button } from '#/components/ui/button';
 import { Input } from '#/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '#/components/ui/tooltip';
+import { readBrowserSearchQuery, syncLocalQueryFromUrl } from '../lib/search-query-sync';
 import type { SearchFilterState } from '../types';
 
 interface NavbarProps {
@@ -22,15 +23,23 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [localQuery, setLocalQuery] = useState(filters.query);
   const queryTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lastCommittedQueryRef = useRef(filters.query);
+  const onFilterChangeRef = useRef(onFilterChange);
+  onFilterChangeRef.current = onFilterChange;
+
+  const commitQuery = useCallback((value: string) => {
+    lastCommittedQueryRef.current = value;
+    onFilterChangeRef.current({ query: value });
+  }, []);
 
   const debouncedQueryChange = useCallback(
     (value: string) => {
       clearTimeout(queryTimerRef.current);
       queryTimerRef.current = setTimeout(() => {
-        onFilterChange({ query: value });
+        commitQuery(value);
       }, 300);
     },
-    [onFilterChange],
+    [commitQuery],
   );
 
   useEffect(() => {
@@ -38,7 +47,22 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   useEffect(() => {
-    setLocalQuery(filters.query);
+    // TanStack Router can briefly report an empty search object while a
+    // debounced navigation is in flight. The address bar is the source of
+    // truth for back/forward and shared links.
+    const urlQuery = readBrowserSearchQuery() ?? filters.query;
+    const next = syncLocalQueryFromUrl({
+      urlQuery,
+      lastCommittedQuery: lastCommittedQueryRef.current,
+      localQuery,
+    });
+    if (next.cancelPending) {
+      clearTimeout(queryTimerRef.current);
+    }
+    lastCommittedQueryRef.current = next.lastCommittedQuery;
+    if (next.localQuery !== localQuery) {
+      setLocalQuery(next.localQuery);
+    }
   }, [filters.query]);
 
   const handleQueryChange = useCallback(
@@ -104,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => {
                 setLocalQuery('');
                 clearTimeout(queryTimerRef.current);
-                onFilterChange({ query: '' });
+                commitQuery('');
               }}
               className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 text-[11px] text-muted-foreground hover:text-foreground px-2"
             >

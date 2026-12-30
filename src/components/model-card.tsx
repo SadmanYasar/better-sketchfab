@@ -45,57 +45,71 @@ export const ModelCard: React.FC<ModelCardProps> = ({ model, onSelectModel }) =>
   const pendingFetches = useRef<Map<string, Promise<void>>>(new Map());
   const spriteRef = useRef<SpriteInfo | null>(null);
   const genRef = useRef(0);
+  const hoveringRef = useRef(false);
   const [sprite, setSprite] = useState<SpriteInfo | null>(null);
   const [offsetPx, setOffsetPx] = useState(0);
   const [loading, setLoading] = useState(false);
 
+  const applySprite = useCallback((info: SpriteInfo) => {
+    spriteRef.current = info;
+    setSprite(info);
+    setOffsetPx(0);
+    setLoading(false);
+  }, []);
+
   const loadSprite = useCallback(() => {
     const cached = spriteCache.current.get(model.uid);
     if (cached) {
-      spriteRef.current = cached;
-      setSprite(cached);
-      setOffsetPx(0);
+      applySprite(cached);
       return;
     }
     const inflight = pendingFetches.current.get(model.uid);
-    if (inflight) return;
+    if (inflight) {
+      setLoading(true);
+      inflight.then(() => {
+        if (!hoveringRef.current) return;
+        const loaded = spriteCache.current.get(model.uid);
+        if (loaded) applySprite(loaded);
+        else setLoading(false);
+      });
+      return;
+    }
     setLoading(true);
     const gen = ++genRef.current;
-    const promise = fetchModelSpritesheet({ data: { uid: model.uid } })
-      .then((result) => {
-        if (!result.url) {
-          setLoading(false);
-          return;
-        }
+    const promise = (async () => {
+      const result = await fetchModelSpritesheet({ data: { uid: model.uid } });
+      if (!result.url) return;
+      const spriteUrl = result.url;
+      const info = await new Promise<SpriteInfo>((resolve, reject) => {
         const preload = new Image();
         preload.onload = () => {
-          if (gen !== genRef.current) return;
-          const info: SpriteInfo = {
-            url: result.url,
+          resolve({
+            url: spriteUrl,
             naturalWidth: preload.naturalWidth,
             naturalHeight: preload.naturalHeight,
-          };
-          spriteCache.current.set(model.uid, info);
-          spriteRef.current = info;
-          setSprite(info);
-          setOffsetPx(0);
-          setLoading(false);
+          });
         };
-        preload.onerror = () => {
-          setLoading(false);
-        };
-        preload.src = result.url;
-      })
+        preload.onerror = () => reject(new Error('Failed to load spritesheet'));
+        preload.src = spriteUrl;
+      });
+      spriteCache.current.set(model.uid, info);
+      if (gen !== genRef.current || !hoveringRef.current) return;
+      applySprite(info);
+    })()
       .catch(() => {
-        setLoading(false);
+        if (gen === genRef.current) setLoading(false);
       })
       .finally(() => {
         pendingFetches.current.delete(model.uid);
+        if (gen === genRef.current && !spriteCache.current.get(model.uid)) {
+          setLoading(false);
+        }
       });
     pendingFetches.current.set(model.uid, promise);
-  }, [model.uid]);
+  }, [applySprite, model.uid]);
 
   const handleMouseEnter = useCallback(() => {
+    hoveringRef.current = true;
     loadSprite();
   }, [loadSprite]);
 
@@ -107,10 +121,12 @@ export const ModelCard: React.FC<ModelCardProps> = ({ model, onSelectModel }) =>
   }, []);
 
   const clearSprite = useCallback(() => {
+    hoveringRef.current = false;
     genRef.current++;
     spriteRef.current = null;
     setSprite(null);
     setOffsetPx(0);
+    setLoading(false);
   }, []);
 
   const handleMouseLeave = useCallback(() => {
@@ -120,6 +136,7 @@ export const ModelCard: React.FC<ModelCardProps> = ({ model, onSelectModel }) =>
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
       if (e.touches.length === 0) return;
+      hoveringRef.current = true;
       loadSprite();
     },
     [loadSprite],

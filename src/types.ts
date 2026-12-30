@@ -123,11 +123,21 @@ export interface HomeSearch {
   view: 'grid' | 'table';
 }
 
+function parseOptionalNumber(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function asSearchString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 export function normalizeSearch(s: Record<string, unknown>): HomeSearch {
   return {
-    q: (s.q as string) || '',
-    category: (s.category as string) || '',
-    sort: (s.sort as string) || 'relevance',
+    q: asSearchString(s.q),
+    category: asSearchString(s.category),
+    sort: asSearchString(s.sort) || 'relevance',
     downloadable: s.downloadable !== 'false' && s.downloadable !== false,
     staffpicked: s.staffpicked === 'true' || s.staffpicked === true,
     pbr: s.pbr === 'true' || s.pbr === true,
@@ -135,12 +145,12 @@ export function normalizeSearch(s: Record<string, unknown>): HomeSearch {
     rigged: s.rigged === 'true' || s.rigged === true,
     sound: s.sound === 'true' || s.sound === true,
     restricted: s.restricted === 'true' || s.restricted === true,
-    license: (s.license as string) || '',
-    minFaces: s.minFaces ? Number(s.minFaces) : undefined,
-    maxFaces: s.maxFaces ? Number(s.maxFaces) : undefined,
-    date: (s.date as string) || '',
-    type: (s.type as string) || '',
-    view: (s.view as 'grid' | 'table') || 'grid',
+    license: asSearchString(s.license),
+    minFaces: parseOptionalNumber(s.minFaces),
+    maxFaces: parseOptionalNumber(s.maxFaces),
+    date: asSearchString(s.date),
+    type: asSearchString(s.type),
+    view: s.view === 'table' ? 'table' : 'grid',
   };
 }
 
